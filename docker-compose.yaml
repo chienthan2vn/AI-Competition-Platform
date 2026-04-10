@@ -1,0 +1,69 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: eng_db
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-eng_app}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - eng_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: eng_redis
+    restart: always
+    volumes:
+      - ./data/redis:/data
+    networks:
+      - eng_network
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: eng_api
+    depends_on:
+      - db
+      - redis
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-eng_app}
+      REDIS_URL: redis://redis:6379/0
+      HOST_UPLOADS_DIR: ${PWD}/data/uploads
+
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./api:/app
+      - ./data/uploads:/app/uploads
+      - /var/run/docker.sock:/var/run/docker.sock
+
+    networks:
+      - eng_network
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: eng_web
+    depends_on:
+      - api
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+    networks:
+      - eng_network
+
+networks:
+  eng_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  uploads_data:
